@@ -119,6 +119,9 @@ class SubstraitToVeloxPlanConverter {
   /// Used to convert Substrait SetRel into Velox PlanNode.
   core::PlanNodePtr toVeloxPlan(const ::substrait::SetRel& setRel);
 
+  /// Converts an ExtensionSingleRel through the handler registered for its detail type_url.
+  core::PlanNodePtr toVeloxPlan(const ::substrait::ExtensionSingleRel& extensionSingleRel);
+
   /// Used to convert Substrait JoinRel into Velox PlanNode.
   core::PlanNodePtr toVeloxPlan(const ::substrait::JoinRel& joinRel);
 

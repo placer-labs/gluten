@@ -96,6 +96,10 @@ class SubstraitToVeloxPlanValidator {
   /// Used to validate whether the computing of this Set is supported.
   bool validate(const ::substrait::SetRel& setRel);
 
+  /// Validates an ExtensionSingleRel through the handler registered for its detail type_url.
+  /// The input row type is expected in common.advanced_extension.
+  bool validate(const ::substrait::ExtensionSingleRel& extensionSingleRel);
+
   /// Used to validate whether the computing of this Aggregation is supported.
   bool validate(const ::substrait::AggregateRel& aggRel);
 

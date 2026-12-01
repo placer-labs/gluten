@@ -16,9 +16,11 @@
  */
 
 #include "SubstraitToVeloxPlanValidator.h"
+
 #include <google/protobuf/wrappers.pb.h>
 #include <re2/re2.h>
 #include <string>
+#include "ExtensionRelRegistry.h"
 #include "TypeUtils.h"
 #include "udf/UdfLoader.h"
 #include "utils/Common.h"
@@ -1490,8 +1492,58 @@ bool SubstraitToVeloxPlanValidator::validate(const ::substrait::Rel& rel) {
   if (rel.has_set()) {
     return validate(rel.set());
   }
+  if (rel.has_extension_single()) {
+    return validate(rel.extension_single());
+  }
   LOG_VALIDATION_MSG("Unsupported relation type: " + rel.GetTypeName());
   return false;
+}
+
+bool SubstraitToVeloxPlanValidator::validate(const ::substrait::ExtensionSingleRel& extensionSingleRel) {
+  if (extensionSingleRel.has_input() && !validate(extensionSingleRel.input())) {
+    LOG_VALIDATION_MSG("ExtensionSingleRel input fails to validate.");
+    return false;
+  }
+  if (!extensionSingleRel.has_detail()) {
+    LOG_VALIDATION_MSG("ExtensionSingleRel without detail is not supported.");
+    return false;
+  }
+  const auto& detail = extensionSingleRel.detail();
+  const auto* handler = ExtensionRelRegistry::findSingleRel(detail.type_url());
+  if (handler == nullptr) {
+    LOG_VALIDATION_MSG("No ExtensionSingleRel handler registered for '" + detail.type_url() + "'.");
+    return false;
+  }
+
+  if (!extensionSingleRel.common().has_advanced_extension()) {
+    LOG_VALIDATION_MSG("Input types are expected in ExtensionSingleRel.");
+    return false;
+  }
+  TypePtr inputRowType;
+  std::vector<TypePtr> types;
+  if (!parseVeloxType(extensionSingleRel.common().advanced_extension(), inputRowType) ||
+      !flattenSingleLevel(inputRowType, types)) {
+    LOG_VALIDATION_MSG("Validation failed for input types in ExtensionSingleRel.");
+    return false;
+  }
+  std::vector<std::string> names;
+  names.reserve(types.size());
+  for (auto colIdx = 0; colIdx < types.size(); colIdx++) {
+    names.emplace_back(SubstraitParser::makeNodeName(0, colIdx));
+  }
+  auto rowType = std::make_shared<RowType>(std::move(names), std::move(types));
+
+  std::optional<std::string> failure;
+  try {
+    failure = handler->validate(detail.value(), rowType);
+  } catch (const std::exception& e) {
+    failure = std::string("handler threw: ") + e.what();
+  }
+  if (failure.has_value()) {
+    LOG_VALIDATION_MSG("ExtensionSingleRel '" + detail.type_url() + "' rejected: " + *failure);
+    return false;
+  }
+  return true;
 }
 
 bool SubstraitToVeloxPlanValidator::validate(const ::substrait::RelRoot& relRoot) {

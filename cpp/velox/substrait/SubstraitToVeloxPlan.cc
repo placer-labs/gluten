@@ -17,6 +17,7 @@
 
 #include "SubstraitToVeloxPlan.h"
 
+#include "ExtensionRelRegistry.h"
 #include "TypeUtils.h"
 #include "VariantToVectorConverter.h"
 #include "compute/delta/DeltaConnector.h"
@@ -1905,9 +1906,23 @@ core::PlanNodePtr SubstraitToVeloxPlanConverter::toVeloxPlan(const ::substrait::
     return toVeloxPlan(rel.windowgrouplimit());
   } else if (rel.has_set()) {
     return toVeloxPlan(rel.set());
+  } else if (rel.has_extension_single()) {
+    return toVeloxPlan(rel.extension_single());
   } else {
     VELOX_NYI("Substrait conversion not supported for Rel.");
   }
+}
+
+core::PlanNodePtr SubstraitToVeloxPlanConverter::toVeloxPlan(
+    const ::substrait::ExtensionSingleRel& extensionSingleRel) {
+  VELOX_USER_CHECK(extensionSingleRel.has_detail(), "ExtensionSingleRel without detail is not supported.");
+  const auto& detail = extensionSingleRel.detail();
+  const auto* handler = ExtensionRelRegistry::findSingleRel(detail.type_url());
+  VELOX_USER_CHECK_NOT_NULL(handler, "No ExtensionSingleRel handler registered for '{}'.", detail.type_url());
+  auto childNode = convertSingleInput<::substrait::ExtensionSingleRel>(extensionSingleRel);
+  auto node = handler->convert(detail.value(), childNode, nextPlanNodeId());
+  VELOX_CHECK_NOT_NULL(node, "ExtensionSingleRel handler for '{}' returned no plan node.", detail.type_url());
+  return node;
 }
 
 core::PlanNodePtr SubstraitToVeloxPlanConverter::toVeloxPlan(const ::substrait::RelRoot& root) {
