@@ -1250,6 +1250,7 @@ class VeloxTestSettings extends BackendTestSettings {
     // rewrite with Gluten test
     .exclude("remove redundant WindowGroupLimits")
   enableSuite[GlutenSQLCollectLimitExecSuite]
+  enableSuite[GlutenRepartitionByIdSuite]
   // Generated suites for org.apache.spark.sql.execution.python
   // TODO: 4.x enableSuite[GlutenPythonDataSourceSuite]
   // TODO: 4.x enableSuite[GlutenPythonUDFSuite]
