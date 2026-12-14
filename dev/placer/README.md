@@ -12,6 +12,17 @@ Releases are tagged `v1.8.0-placer.N`, and each release produces:
 | `gluten-celeborn-velox-spark4.1_2.13-<version>.jar` | Optional. The Celeborn shuffle classes, built against `CELEBORN_VERSION`. |
 | Image `gluten-native-sdk:<version>` | `BUILD_IMAGE` plus everything an out-of-tree native library needs to build against this `libvelox.so`. See below. |
 
+## Release in CI
+
+Push a `v<gluten version>-placer.<n>` tag on the release branch. `.github/workflows/placer_release.yml` then:
+1. builds the release with the scripts below, on a GitHub-hosted runner, with ccache kept in the Actions cache;
+2. pushes the SDK image to `ghcr.io/<owner>/gluten-native-sdk:<version>`;
+3. creates a GitHub Release on the tag with the jars, `SHA256SUMS` and `build-info.txt`.
+
+It uses only the workflow's `GITHUB_TOKEN`; the fork never pushes to an outside registry. The GHCR package has to be made public once, after its first push.
+
+The tag also matches upstream's `build_release.yml` (`v*`), which builds bundles for every Spark version and keeps them only as workflow artifacts. Disable that workflow in the fork's Actions settings rather than editing it, so the release branch keeps rebasing cleanly.
+
 ## Inputs
 
 `build-image.env` pins the inputs, and the build fails if they don't match:
