@@ -2,7 +2,7 @@
 # Runs a dev/placer script inside the pinned build image, with this checkout at /work/gluten.
 # usage: dev/placer/run.sh <cache dir> <script> [args...]
 #   <cache dir> holds ccache/, m2/ and out/ across builds.
-#   env passed through: VERSION, NUM_THREADS, CELEBORN_VERSION
+#   env passed through: VERSION, NUM_THREADS, CELEBORN_VERSION, CCACHE_MAXSIZE
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 CACHE=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -19,6 +19,7 @@ docker run --rm \
   -e VERSION="${VERSION:?set VERSION, e.g. 1.8.0-placer.1}" \
   -e NUM_THREADS="${NUM_THREADS:-$(nproc)}" \
   -e CELEBORN_VERSION="${CELEBORN_VERSION:-}" \
+  -e CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-80G}" \
   -e VELOX_REV="$VELOX_REV" -e BUILD_IMAGE="$BUILD_IMAGE" \
   -v "$REPO:/work/gluten" -v "$CACHE/ccache:/ccache" -v "$CACHE/m2:/root/.m2" -v "$CACHE/out:/out" \
   "$BUILD_IMAGE" bash "/work/gluten/dev/placer/$SCRIPT" "$@"
