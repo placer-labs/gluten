@@ -1,11 +1,12 @@
 #!/bin/bash
 # Release build: Velox + Gluten native libraries, the Spark 4.1 bundle jar and, optionally, the
 # Celeborn add-on jar. Runs inside BUILD_IMAGE through run.sh.
-# env: VERSION, VELOX_REV, GLUTEN_COMMIT, BUILD_IMAGE, NUM_THREADS, CELEBORN_VERSION (optional)
+# env: VERSION, VELOX_REV, GLUTEN_COMMIT, BUILD_IMAGE, NUM_THREADS, CELEBORN_VERSION (optional),
+#      CCACHE_MAXSIZE (default 80G)
 set -euo pipefail
 export NUM_THREADS
 export CCACHE_DIR=/ccache
-export CCACHE_MAXSIZE=80G
+export CCACHE_MAXSIZE=${CCACHE_MAXSIZE:-80G}
 git config --global --add safe.directory "*"
 source /opt/rh/gcc-toolset-13/enable
 cd /work/gluten

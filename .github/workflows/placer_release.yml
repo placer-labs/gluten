@@ -1,0 +1,106 @@
+name: placer release
+
+# Builds a Placer release from a v<gluten version>-placer.<n> tag on a placer/* branch:
+# the native SDK image goes to GHCR, the jars to a GitHub Release on the tag. Uses only
+# GITHUB_TOKEN. See dev/placer/README.md.
+
+on:
+  push:
+    tags:
+      - 'v*-placer.*'
+
+concurrency:
+  group: placer-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    permissions:
+      contents: write
+      packages: write
+
+    env:
+      CACHE_DIR: ${{ github.workspace }}/../gluten-cache
+      CELEBORN_VERSION: '0.7.0'
+      CCACHE_MAXSIZE: 8G
+      IMAGE_REPO: ghcr.io/${{ github.repository_owner }}/gluten-native-sdk
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker image prune -af
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version from tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+-placer\.[0-9]+)$ ]] || { echo "tag $TAG is not v<x.y.z>-placer.<n>" >&2; exit 1; }
+          echo "VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE_DIR }}/ccache
+          key: placer-ccache-${{ hashFiles('dev/placer/build-image.env') }}-${{ github.sha }}
+          restore-keys: placer-ccache-${{ hashFiles('dev/placer/build-image.env') }}-
+
+      - name: Build release
+        run: NUM_THREADS=$(nproc) dev/placer/run.sh "$CACHE_DIR" build-release.sh
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE_DIR }}/ccache
+          key: placer-ccache-${{ hashFiles('dev/placer/build-image.env') }}-${{ github.sha }}
+
+      - name: Package SDK
+        run: |
+          dev/placer/run.sh "$CACHE_DIR" package-sdk.sh
+          IMAGE_SOURCE="${{ github.server_url }}/${{ github.repository }}" \
+            dev/placer/build-sdk-image.sh "$CACHE_DIR" "$IMAGE_REPO"
+          df -h /
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push SDK image
+        run: |
+          docker push "$IMAGE_REPO:$VERSION"
+          docker image inspect "$IMAGE_REPO:$VERSION" --format '{{index .RepoDigests 0}}' | tee image-ref.txt
+
+      - name: Create GitHub Release with the jars
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          OUT="$CACHE_DIR/out/$VERSION"
+          {
+            echo "Gluten $VERSION (Velox backend, Spark 4.1 / Scala 2.13)."
+            echo
+            echo "Native SDK image: \`$(cat image-ref.txt)\`"
+            echo
+            echo '```'
+            cat "$OUT/build-info.txt"
+            echo
+            cat "$OUT/SHA256SUMS"
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$VERSION" --notes-file notes.md \
+            "$OUT"/*.jar "$OUT/SHA256SUMS" "$OUT/build-info.txt"
