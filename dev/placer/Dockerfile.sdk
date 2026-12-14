@@ -1,0 +1,11 @@
+# Gluten native SDK: BUILD_IMAGE plus package-sdk.sh's output. Build context: <cache>/out/<version>.
+ARG BUILD_IMAGE
+FROM ${BUILD_IMAGE}
+ARG VERSION
+ARG GLUTEN_COMMIT
+ARG VELOX_REV
+LABEL org.opencontainers.image.title="gluten-native-sdk" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GLUTEN_COMMIT}" \
+      velox.revision="${VELOX_REV}"
+COPY sdk/ /
