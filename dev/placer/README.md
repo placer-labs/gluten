@@ -23,7 +23,7 @@ Releases are tagged `v1.8.0-placer.N`, and each release produces:
 Requirements: Docker, and an x86-64 machine with AVX2.
 
 ```bash
-export VERSION=1.8.0-placer.1 NUM_THREADS=60 CELEBORN_VERSION=0.7.0-placer.1   # CELEBORN_VERSION is optional
+export VERSION=1.8.0-placer.N NUM_THREADS=60 CELEBORN_VERSION=0.7.0   # CELEBORN_VERSION is optional
 dev/placer/run.sh <cache dir> build-release.sh
 dev/placer/run.sh <cache dir> package-sdk.sh
 dev/placer/build-sdk-image.sh <cache dir>
@@ -34,7 +34,7 @@ dev/placer/build-sdk-image.sh <cache dir>
    - `<cache dir>/{ccache,m2,out}` are mounted as `/ccache`, `/root/.m2` and `/out`;
    - refuses to run with uncommitted changes, and records `HEAD` as the build's commit.
 2. **Outputs:** go to `<cache dir>/out/$VERSION/`: the jars, `SHA256SUMS`, `build-info.txt`, and the SDK tree.
-3. **Celeborn:** a Celeborn version that isn't on Maven Central must be installed in `<cache dir>/m2` first, with `mvn install:install-file`.
+3. **Celeborn:** the add-on only compiles against the Celeborn client API and doesn't bundle the client; at runtime it uses whichever client is in `$SPARK_HOME/jars`. So build against the stock release from Maven Central that the runtime client is based on, even if the runtime client is a patched build of it. A version that isn't on Maven Central must be installed in `<cache dir>/m2` first, with `mvn install:install-file`.
 4. **Checkout:** use a real clone; a `git worktree` won't work. Inside the container, the worktree's `.git` file points outside the mount.
 
 ## SDK image layout
