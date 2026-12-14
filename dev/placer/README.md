@@ -1,0 +1,52 @@
+# Placer release builds
+
+Release branch: `placer/v1.8.0`. It contains upstream `v1.8.0` plus our patches, which are also open as upstream PRs:
+- `ShufflePartitionIdPassThrough` (`repartitionById`) native shuffle;
+- the `ExtensionSingleRel` handler registry.
+
+Releases are tagged `v1.8.0-placer.N`, and each release produces:
+
+| Artifact | Contents |
+|---|---|
+| `gluten-velox-bundle-spark4.1_2.13-linux_amd64-<version>.jar` | The Spark 4.1 / Scala 2.13 bundle, with profiles `java-17 scala-2.13 backends-velox spark-4.1 iceberg`. |
+| `gluten-celeborn-velox-spark4.1_2.13-<version>.jar` | Optional. The Celeborn shuffle classes, built against `CELEBORN_VERSION`. |
+| Image `gluten-native-sdk:<version>` | `BUILD_IMAGE` plus everything an out-of-tree native library needs to build against this `libvelox.so`. See below. |
+
+## Inputs
+
+`build-image.env` pins the inputs, and the build fails if they don't match:
+- `BUILD_IMAGE`: the build image, pinned by digest;
+- `VELOX_REV`: the Velox commit that `get-velox.sh` must resolve to.
+
+## Build
+
+Requirements: Docker, and an x86-64 machine with AVX2.
+
+```bash
+export VERSION=1.8.0-placer.1 NUM_THREADS=60 CELEBORN_VERSION=0.7.0-placer.1   # CELEBORN_VERSION is optional
+dev/placer/run.sh <cache dir> build-release.sh
+dev/placer/run.sh <cache dir> package-sdk.sh
+dev/placer/build-sdk-image.sh <cache dir>
+```
+
+1. **`run.sh`:**
+   - runs a script from this folder inside `BUILD_IMAGE`, with this checkout at `/work/gluten`;
+   - `<cache dir>/{ccache,m2,out}` are mounted as `/ccache`, `/root/.m2` and `/out`;
+   - refuses to run with uncommitted changes, and records `HEAD` as the build's commit.
+2. **Outputs:** go to `<cache dir>/out/$VERSION/`: the jars, `SHA256SUMS`, `build-info.txt`, and the SDK tree.
+3. **Celeborn:** a Celeborn version that isn't on Maven Central must be installed in `<cache dir>/m2` first, with `mvn install:install-file`.
+4. **Checkout:** use a real clone; a `git worktree` won't work. Inside the container, the worktree's `.git` file points outside the mount.
+
+## SDK image layout
+
+- **Headers:** every directory on Gluten's include path, at its original absolute path: Velox and Gluten headers, generated protobuf headers, vcpkg includes, and the JDK.
+- **`/work/gluten/cpp/build/releases/`:** `libvelox.so`, `libgluten.so` and the bundled shared libraries.
+- **The static vcpkg libraries `libvelox.so` hides symbols from:** `folly`, `fmt`, `glog`, `gflags`, `double-conversion`.
+- **`/opt/gluten-sdk/gluten-flags.cmake`:** defines
+  - `GLUTEN_CXX_COMPILER`;
+  - `GLUTEN_COMPILE_OPTIONS`, taken from the compile command Gluten's build used for `SubstraitToVeloxPlan.cc`;
+  - `GLUTEN_LIB_DIR`;
+  - `GLUTEN_STATIC_DEPS`.
+- **`/opt/gluten-sdk/`** also holds the release jars, `build-info.txt` and `SHA256SUMS`.
+
+A consumer includes `gluten-flags.cmake` before `project()`. It compiles with `GLUTEN_COMPILE_OPTIONS` and links against the `.so` files in `GLUTEN_LIB_DIR` plus `GLUTEN_STATIC_DEPS`.
