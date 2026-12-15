@@ -25,9 +25,9 @@ jobs:
       packages: write
 
     env:
-      CACHE_DIR: ${{ github.workspace }}/../gluten-cache
       CELEBORN_VERSION: '0.7.0'
-      CCACHE_MAXSIZE: 8G
+      # The repo's Actions cache holds 10 GB in total, shared with the vcpkg binary cache.
+      CCACHE_MAXSIZE: 5G
       IMAGE_REPO: ghcr.io/${{ github.repository_owner }}/gluten-native-sdk
 
     steps:
@@ -41,6 +41,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Cache dir
+        # actions/cache rejects paths containing '..', so this can't sit next to the workspace.
+        run: echo "CACHE_DIR=$RUNNER_TEMP/gluten-cache" >> "$GITHUB_ENV"
+
       - name: Version from tag
         env:
           TAG: ${{ github.ref_name }}
@@ -48,21 +52,39 @@ jobs:
           [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+-placer\.[0-9]+)$ ]] || { echo "tag $TAG is not v<x.y.z>-placer.<n>" >&2; exit 1; }
           echo "VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
 
+      # vcpkg's binary packages only change with the build image or Gluten's vcpkg manifest and
+      # ports; ccache covers the Velox and Gluten compile and is refreshed on every release.
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gluten-cache/vcpkg
+          key: placer-vcpkg-${{ hashFiles('dev/placer/build-image.env', 'dev/vcpkg/vcpkg.json', 'dev/vcpkg/vcpkg-configuration.json', 'dev/vcpkg/ports/**', 'dev/vcpkg/triplets/**') }}
+
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.CACHE_DIR }}/ccache
+          path: ${{ runner.temp }}/gluten-cache/ccache
           key: placer-ccache-${{ hashFiles('dev/placer/build-image.env') }}-${{ github.sha }}
           restore-keys: placer-ccache-${{ hashFiles('dev/placer/build-image.env') }}-
 
       - name: Build release
-        run: NUM_THREADS=$(nproc) dev/placer/run.sh "$CACHE_DIR" build-release.sh
+        run: |
+          NUM_THREADS=$(nproc) dev/placer/run.sh "$CACHE_DIR" build-release.sh
+          du -sh "$CACHE_DIR"/vcpkg "$CACHE_DIR"/ccache
+
+      - name: Save vcpkg binary cache
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gluten-cache/vcpkg
+          key: placer-vcpkg-${{ hashFiles('dev/placer/build-image.env', 'dev/vcpkg/vcpkg.json', 'dev/vcpkg/vcpkg-configuration.json', 'dev/vcpkg/ports/**', 'dev/vcpkg/triplets/**') }}
 
       - name: Save ccache
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.CACHE_DIR }}/ccache
+          path: ${{ runner.temp }}/gluten-cache/ccache
           key: placer-ccache-${{ hashFiles('dev/placer/build-image.env') }}-${{ github.sha }}
 
       - name: Package SDK
