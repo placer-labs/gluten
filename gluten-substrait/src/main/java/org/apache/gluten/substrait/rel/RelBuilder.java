@@ -284,6 +284,17 @@ public class RelBuilder {
     return new FetchRelNode(input, offset, count, extensionNode);
   }
 
+  public static RelNode makeExtensionSingleRel(
+      RelNode input,
+      String typeUrl,
+      byte[] payload,
+      AdvancedExtensionNode extensionNode,
+      SubstraitContext context,
+      Long operatorId) {
+    context.registerRelToOperator(operatorId);
+    return new ExtensionSingleRelNode(input, typeUrl, payload, extensionNode);
+  }
+
   public static RelNode makeTopNRel(
       RelNode input, Long count, List<SortField> sorts, SubstraitContext context, Long operatorId) {
     context.registerRelToOperator(operatorId);
