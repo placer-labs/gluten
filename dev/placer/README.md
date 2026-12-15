@@ -15,7 +15,7 @@ Releases are tagged `v1.8.0-placer.N`, and each release produces:
 ## Release in CI
 
 Push a `v<gluten version>-placer.<n>` tag on the release branch. `.github/workflows/placer_release.yml` then:
-1. builds the release with the scripts below, on a GitHub-hosted runner, with ccache kept in the Actions cache;
+1. builds the release with the scripts below, on a GitHub-hosted runner. vcpkg's binary packages and ccache are kept in the Actions cache; a cold build takes about 3.5 hours, and the vcpkg packages are half of it;
 2. pushes the SDK image to `ghcr.io/<owner>/gluten-native-sdk:<version>`;
 3. creates a GitHub Release on the tag with the jars, `SHA256SUMS` and `build-info.txt`.
 
