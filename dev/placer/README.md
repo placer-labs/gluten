@@ -31,6 +31,8 @@ Push a `v<gluten version>-placer.<n>` tag on the release branch. `.github/workfl
 2. pushes the SDK image to `ghcr.io/<owner>/gluten-native-sdk:<version>`;
 3. creates a GitHub Release on the tag with the jars, `SHA256SUMS` and `build-info.txt`.
 
+A push to a `placer/v*` branch runs the same build without publishing. Actions caches are scoped to the ref that saved them, and a tag run can only restore its own and the default branch's, so the current release branch has to be the fork's default branch for releases to reuse the caches.
+
 It uses only the workflow's `GITHUB_TOKEN`; the fork never pushes to an outside registry. The GHCR package has to be made public once, after its first push.
 
 The tag also matches upstream's `build_release.yml` (`v*`), which builds bundles for every Spark version and keeps them only as workflow artifacts. Disable that workflow in the fork's Actions settings rather than editing it, so the release branch keeps rebasing cleanly.
