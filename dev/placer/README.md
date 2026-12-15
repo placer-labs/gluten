@@ -12,6 +12,18 @@ Releases are tagged `v1.8.0-placer.N`, and each release produces:
 | `gluten-celeborn-velox-spark4.1_2.13-<version>.jar` | Optional. The Celeborn shuffle classes, built against `CELEBORN_VERSION`. |
 | Image `gluten-native-sdk:<version>` | `BUILD_IMAGE` plus everything an out-of-tree native library needs to build against this `libvelox.so`. See below. |
 
+## Branch layout
+
+`placer/v<upstream version>` is an upstream release tag plus a patch stack, in this order:
+
+1. Code changes (`[VL]`, `[CORE]`, ...), each one a commit that can go upstream as a PR. Each has
+   its own branch, and a change that builds on another is based on that branch.
+2. `[PLACER]` commits on top: release tooling and CI only.
+
+When a code change is added or amended, rebase the `[PLACER]` commits onto the new top of the
+stack and force-push the branch (`--force-with-lease`). Tags stay on the commits they were
+released from, so every release remains reproducible from its tag.
+
 ## Release in CI
 
 Push a `v<gluten version>-placer.<n>` tag on the release branch. `.github/workflows/placer_release.yml` then:
